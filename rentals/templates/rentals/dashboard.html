@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Qurilish Uskunalari Ijarasi Tizimi</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #f8f9fa; }
+        .card { border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .table-hover tbody tr:hover { background-color: #f1f3f5; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark bg-dark mb-4">
+    <div class="container-fluid">
+        <span class="navbar-brand mb-0 h1">🏗️ Ijara Boshqaruv Tizimi</span>
+        <div class="d-flex align-items-center text-white me-3">
+            <span class="me-3">👤 {{ user.username }}</span>
+            <a href="/admin/logout/" class="btn btn-outline-light btn-sm">Chiqish</a>
+        </div>
+    </div>
+</nav>
+
+<div class="container mb-5">
+
+    <!-- Xabarnomalar -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- MONITORING: Moliyaviy ko'rsatkichlar -->
+    {% if is_admin %}
+    <div class="row mb-4">
+        <div class="col-md-6 mb-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <h5 class="card-title">💵 Shu oylik daromad</h5>
+                    <h3 class="fw-bold">{{ monthly_income|default:0|floatformat:0 }} so'm</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <h5 class="card-title">📈 Shu yillik daromad</h5>
+                    <h3 class="fw-bold">{{ yearly_income|default:0|floatformat:0 }} so'm</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 1. Uskunalar Ombori -->
+    <div class="card mb-4">
+        <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">📦 Uskunalar Ombori</h5>
+            {% if is_admin %}
+            <a href="/admin/rentals/equipment/add/" class="btn btn-sm btn-light fw-bold">+ Yangi Uskuna Qo'shish</a>
+            {% endif %}
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>#</th>
+                            <th>Uskuna Nomi</th>
+                            <th>Kunlik Narxi</th>
+                            <th>Ombordagi Soni</th>
+                            <th class="text-end pe-4">Amallar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for equipment in equipments %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td><strong>{{ equipment.name }}</strong></td>
+                            <td>{{ equipment.daily_price|floatformat:0 }} so'm/kun</td>
+                            <td>
+                                <span class="badge bg-primary fs-6">{{ equipment.total_quantity }} ta</span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <div class="btn-group me-2" role="group">
+                                    <a href="{% url 'decrease_equipment' equipment.id %}" class="btn btn-sm btn-outline-secondary fw-bold" title="1 taga kamaytirish">-</a>
+                                    <span class="btn btn-sm btn-light disabled"><b>{{ equipment.total_quantity }}</b></span>
+                                    <a href="{% url 'increase_equipment' equipment.id %}" class="btn btn-sm btn-outline-success fw-bold" title="1 taga oshirish">+</a>
+                                </div>
+                                <a href="{% url 'delete_equipment' equipment.id %}" 
+                                   class="btn btn-sm btn-outline-danger" 
+                                   onclick="return confirm('Rostdan ham {{ equipment.name }}ni ombordan o‘chirmoqchimisiz?');">
+                                    🗑️ O'chirish
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-3 text-muted">Omborda hech qanday uskuna yo'q.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Mijozlar va ulardagi uskunalar -->
+    <div class="card mb-4 border-info">
+        <div class="card-header bg-info text-white">
+            <h5 class="mb-0">👤 Mijozlarda bor uskunalar ro'yxati</h5>
+        </div>
+        <div class="card-body bg-light">
+            {% if customer_grouped_list %}
+                <div class="row">
+                    {% for group in customer_grouped_list %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card h-100 shadow-sm border-0">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h5 class="card-title text-primary mb-0">👤 {{ group.customer.full_name }}</h5>
+                                    <span class="badge bg-secondary">📞 {{ group.customer.phone_number }}</span>
+                                </div>
+                                <hr class="mt-1 mb-2">
+                                <h6 class="text-muted mb-2">Olingan uskunalar:</h6>
+                                <ul class="list-group list-group-flush rounded">
+                                    {% for rental in group.rentals %}
+                                    <li class="list-group-item d-flex justify-content-between align-items-center px-0 py-1 bg-transparent">
+                                        <span>🛠️ 
+                                            <strong>
+                                                {% if rental.items.all %}
+                                                    {% for item in rental.items.all %}
+                                                        {{ item.equipment.name }} ({{ item.quantity }} ta){% if not forloop.last %}, {% endif %}
+                                                    {% endfor %}
+                                                {% elif rental.rentalitem_set.all %}
+                                                    {% for item in rental.rentalitem_set.all %}
+                                                        {{ item.equipment.name }} ({{ item.quantity }} ta){% if not forloop.last %}, {% endif %}
+                                                    {% endfor %}
+                                                {% elif rental.equipment %}
+                                                    {{ rental.equipment.name }} ({{ rental.quantity|default:1 }} ta)
+                                                {% else %}
+                                                    {{ rental }}
+                                                {% endif %}
+                                            </strong>
+                                        </span>
+                                        <span class="text-muted small">{{ rental.start_date|date:"d.m.Y" }} dan beri</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-center text-muted my-2">Hozirda hech qaysi mijozda uskuna yo'q.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 3. Faol Ijaralar Ro'yxati -->
+    <div class="card mb-4">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">📋 Faol Ijaralar Ro'yxati</h5>
+            <a href="/admin/rentals/rental/add/" class="btn btn-sm btn-success fw-bold">+ Yangi Ijara Berish</a>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Mijoz</th>
+                            <th>Telefon</th>
+                            <th>Uskuna</th>
+                            <th>Olingan Kuni</th>
+                            <th>Kunlar</th>
+                            <th>Jami Summa</th>
+                            <th class="text-center">Amallar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rental in rentals %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td><strong>{{ rental.customer.full_name }}</strong></td>
+                            <td>{{ rental.customer.phone_number }}</td>
+                            <td>
+                                <span class="badge bg-warning text-dark fs-6">
+                                    {% if rental.items.all %}
+                                        {% for item in rental.items.all %}
+                                            {{ item.equipment.name }} ({{ item.quantity }} ta){% if not forloop.last %}, {% endif %}
+                                        {% endfor %}
+                                    {% elif rental.rentalitem_set.all %}
+                                        {% for item in rental.rentalitem_set.all %}
+                                            {{ item.equipment.name }} ({{ item.quantity }} ta){% if not forloop.last %}, {% endif %}
+                                        {% endfor %}
+                                    {% elif rental.equipment %}
+                                        {{ rental.equipment.name }}
+                                    {% else %}
+                                        {{ rental }}
+                                    {% endif %}
+                                </span>
+                            </td>
+                            <td>{{ rental.start_date|date:"d.m.Y H:i" }}</td>
+                            <td><span class="badge bg-info text-dark">{{ rental.days_rented }} kun</span></td>
+                            <td><strong class="text-success">{{ rental.total_amount|floatformat:0 }} so'm</strong></td>
+                            <td class="text-center">
+                                <a href="{% url 'send_manual_sms' rental.id %}" class="btn btn-sm btn-outline-primary me-1">💬 SMS</a>
+                                <a href="{% url 'finish_rental' rental.id %}" 
+                                   class="btn btn-sm btn-danger"
+                                   onclick="return confirm('{{ rental.customer.full_name }}ning ijarasini yakunlaysizmi? Uskunalar omborga qaytariladi.');">
+                                    ✅ Yakunlash
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center py-4 text-muted">Hozirda faol ijaralar mavjud emas.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MONITORING: Statistika Grafigi -->
+    {% if is_admin %}
+    <div class="card">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">📊 Eng ko'p ijaraga berilgan uskunalar monitoringi</h5>
+        </div>
+        <div class="card-body">
+            <canvas id="equipmentChart" style="max-height: 300px;"></canvas>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/bootstrap.bundle.min.js"></script>
+
+{% if is_admin %}
+<script>
+    const ctx = document.getElementById('equipmentChart').getContext('2d');
+    const equipmentChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: {{ chart_labels|safe }},
+            datasets: [{
+                label: "Ijaralar soni",
+                data: {{ chart_data|safe }},
+                backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endif %}
+
+</body>
+</html>
